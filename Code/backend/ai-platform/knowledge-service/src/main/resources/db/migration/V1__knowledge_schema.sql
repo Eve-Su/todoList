@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS knowledge.knowledge_document (
     source_type VARCHAR(32) NOT NULL,
     source_uri TEXT,
     content_text TEXT,
+    content_hash VARCHAR(64) NOT NULL DEFAULT '',
     status VARCHAR(32) NOT NULL,
     version_no INT NOT NULL DEFAULT 1,
     ext_json JSONB,
@@ -40,6 +41,8 @@ CREATE TABLE IF NOT EXISTS knowledge.knowledge_document (
 CREATE INDEX IF NOT EXISTS idx_knowledge_document_kb_code ON knowledge.knowledge_document(kb_code);
 CREATE INDEX IF NOT EXISTS idx_knowledge_document_status ON knowledge.knowledge_document(status);
 CREATE INDEX IF NOT EXISTS idx_knowledge_document_created_at ON knowledge.knowledge_document(created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_knowledge_document_kb_code_content_hash
+    ON knowledge.knowledge_document(kb_code, content_hash);
 
 CREATE TABLE IF NOT EXISTS knowledge.knowledge_chunk (
     id BIGSERIAL PRIMARY KEY,

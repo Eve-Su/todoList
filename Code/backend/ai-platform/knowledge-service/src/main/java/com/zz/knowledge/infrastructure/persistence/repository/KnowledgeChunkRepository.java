@@ -52,4 +52,23 @@ public class KnowledgeChunkRepository {
                 },
                 kbCode, vector, topK);
     }
+
+    public long countByDocumentId(Long documentId) {
+        Long count = jdbcTemplate.queryForObject("""
+                        SELECT COUNT(*)
+                        FROM knowledge.knowledge_chunk
+                        WHERE document_id = ?
+                        """,
+                Long.class,
+                documentId);
+        return count == null ? 0L : count;
+    }
+
+    public void deleteByDocumentId(Long documentId) {
+        jdbcTemplate.update("""
+                        DELETE FROM knowledge.knowledge_chunk
+                        WHERE document_id = ?
+                        """,
+                documentId);
+    }
 }

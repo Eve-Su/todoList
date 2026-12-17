@@ -20,9 +20,12 @@ import com.zz.aiplatform.runtime.context.ContextBuilder;
 import com.zz.aiplatform.runtime.context.PromptContext;
 import com.zz.aiplatform.runtime.executor.ToolExecutor;
 import com.zz.aiplatform.runtime.planner.Planner;
+import com.zz.platform.common.exception.BaseBizException;
 import com.zz.platform.common.util.TraceUtil;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
+@Slf4j
 @Component
 public class DefaultAgentRunner implements AgentRunner {
 
@@ -61,23 +64,24 @@ public class DefaultAgentRunner implements AgentRunner {
         messageRepository.save(userMessage);
 
         List<AgentMessage> recentMessages = messageRepository.findRecentBySessionId(sessionId, 10);
-        KnowledgeSearchResponse searchResponse = knowledgeClient.search(KnowledgeSearchRequest.builder()
-                .kbCode(request.getAgentCode())
-                .query(request.getMessage())
-                .topK(3)
-                .build());
-        List<String> knowledgeSnippets = searchResponse.getItems() == null
-                ? List.of()
-                : searchResponse.getItems().stream().map(item -> item.getContent()).toList();
+        List<String> knowledgeSnippets = loadKnowledgeSnippets(request);
+        log.info("Agent chat start, sessionId={}, agentCode={}, userId={}, traceId={}, knowledgeHitCount={}",
+                sessionId, request.getAgentCode(), request.getUserId(), TraceUtil.currentTraceId(), knowledgeSnippets.size());
 
         PromptContext promptContext = contextBuilder.build(request, session, recentMessages, knowledgeSnippets);
         AgentAction action = planner.decide(promptContext);
-
         String finalAnswer = action.getFinalAnswer();
+        if (finalAnswer == null || finalAnswer.isBlank()) {
+            throw new BaseBizException("LLM_EMPTY_RESPONSE", "模型未返回有效答案");
+        }
+
         if (action.getType() == AgentActionType.TOOL_CALL) {
             toolExecutor.execute(action, promptContext);
             action = planner.decide(promptContext);
             finalAnswer = action.getFinalAnswer();
+            if (finalAnswer == null || finalAnswer.isBlank()) {
+                throw new BaseBizException("LLM_EMPTY_RESPONSE", "工具调用后模型未返回有效答案");
+            }
         }
 
         AgentMessage assistantMessage = AgentMessage.builder()
@@ -90,6 +94,8 @@ public class DefaultAgentRunner implements AgentRunner {
 
         session.setLastMessageAt(LocalDateTime.now());
         sessionRepository.save(session);
+        log.info("Agent chat success, sessionId={}, actionType={}, answerLength={}",
+                sessionId, action.getType(), finalAnswer.length());
 
         return AgentChatResponse.builder()
                 .sessionId(sessionId)
@@ -99,6 +105,23 @@ public class DefaultAgentRunner implements AgentRunner {
                 .needApproval(Boolean.FALSE)
                 .references(knowledgeSnippets)
                 .build();
+    }
+
+    private List<String> loadKnowledgeSnippets(AgentChatRequest request) {
+        try {
+            KnowledgeSearchResponse searchResponse = knowledgeClient.search(KnowledgeSearchRequest.builder()
+                    .kbCode(request.getAgentCode())
+                    .query(request.getMessage())
+                    .topK(3)
+                    .build());
+            return searchResponse.getItems() == null
+                    ? List.of()
+                    : searchResponse.getItems().stream().map(item -> item.getContent()).toList();
+        } catch (Exception ex) {
+            log.warn("Knowledge search degraded, agentCode={}, traceId={}",
+                    request.getAgentCode(), TraceUtil.currentTraceId(), ex);
+            return List.of();
+        }
     }
 
     private AgentSession loadOrCreateSession(String sessionId, AgentChatRequest request) {

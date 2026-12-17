@@ -21,6 +21,7 @@ public class KnowledgeDocumentEntity {
     private String sourceType;
     private String sourceUri;
     private String contentText;
+    private String contentHash;
     private String status;
     private Integer versionNo;
     @TableField(typeHandler = JsonbTypeHandler.class)

@@ -23,3 +23,13 @@ platform:
   clients:
     knowledge-service:
       base-url: http://localhost:18081
+  llm:
+    base-url: https://api.zwenooo.link
+#    api-key: ${OPENAI_API_KEY:}
+    api-key: sk-32T4q3BYgJ7WSMM8q1rhCcy9kPxsqx4DFrDtRspab2BZW8QL
+    model: gpt-5.4
+    temperature: 0.2
+    connect-timeout-ms: 5000
+    read-timeout-ms: 60000
+    system-prompt: 你是企业AI助手，请优先基于知识片段和会话上下文回答问题；如果知识不足，请明确说明需要补充信息或进一步核验。
+    web-search-enabled: true
